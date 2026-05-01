@@ -1,0 +1,1853 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Analisador de Balanço Patrimonial</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <style>
+        :root {
+            --bg: #f5f7f8;
+            --surface: #ffffff;
+            --surface-2: #eef2f3;
+            --ink: #172026;
+            --muted: #66737d;
+            --line: #dce3e7;
+            --blue: #2f6f9f;
+            --teal: #248f7b;
+            --gold: #b47a1b;
+            --coral: #be5a42;
+            --green: #357a47;
+            --red: #b53c45;
+            --shadow: 0 12px 30px rgba(23, 32, 38, 0.08);
+            --radius: 8px;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            background: var(--bg);
+            color: var(--ink);
+            font-family: "Segoe UI", Arial, sans-serif;
+            line-height: 1.45;
+        }
+
+        button, input {
+            font: inherit;
+        }
+
+        .topbar {
+            border-bottom: 1px solid var(--line);
+            background: var(--surface);
+        }
+
+        .topbar-inner {
+            width: min(1440px, calc(100% - 32px));
+            margin: 0 auto;
+            min-height: 74px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 24px;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            min-width: 250px;
+        }
+
+        .brand-mark {
+            width: 40px;
+            height: 40px;
+            border-radius: var(--radius);
+            display: grid;
+            place-items: center;
+            color: #fff;
+            background: var(--blue);
+            font-weight: 800;
+        }
+
+        h1 {
+            margin: 0;
+            font-size: 1.14rem;
+            letter-spacing: 0;
+        }
+
+        .brand p {
+            margin: 2px 0 0;
+            color: var(--muted);
+            font-size: .84rem;
+        }
+
+        .top-actions {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+            justify-content: flex-end;
+        }
+
+        .btn {
+            border: 1px solid var(--line);
+            border-radius: var(--radius);
+            background: var(--surface);
+            color: var(--ink);
+            min-height: 38px;
+            padding: 0 14px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            cursor: pointer;
+            transition: .18s ease;
+            white-space: nowrap;
+        }
+
+        .btn:hover {
+            border-color: var(--blue);
+            color: var(--blue);
+        }
+
+        .btn.primary {
+            border-color: var(--blue);
+            background: var(--blue);
+            color: #fff;
+        }
+
+        .btn.primary:hover {
+            background: #255f87;
+            color: #fff;
+        }
+
+        .app {
+            width: min(1440px, calc(100% - 32px));
+            margin: 22px auto 40px;
+        }
+
+        .drop-zone {
+            position: relative;
+            min-height: 176px;
+            border: 2px dashed #9fb2bd;
+            border-radius: var(--radius);
+            background: var(--surface);
+            display: grid;
+            place-items: center;
+            padding: 28px;
+            text-align: center;
+            box-shadow: var(--shadow);
+            transition: .18s ease;
+        }
+
+        .drop-zone.drag-over {
+            border-color: var(--teal);
+            background: #f0faf7;
+        }
+
+        .drop-zone input {
+            position: absolute;
+            inset: 0;
+            opacity: 0;
+            cursor: pointer;
+        }
+
+        .drop-copy strong {
+            display: block;
+            font-size: 1.2rem;
+            margin-bottom: 6px;
+        }
+
+        .drop-copy span {
+            color: var(--muted);
+        }
+
+        .status-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            min-height: 44px;
+            margin: 14px 0 6px;
+        }
+
+        .loading, .message {
+            display: none;
+            align-items: center;
+            gap: 10px;
+            color: var(--muted);
+            font-size: .92rem;
+        }
+
+        .loading.active, .message.active {
+            display: flex;
+        }
+
+        .spinner {
+            width: 18px;
+            height: 18px;
+            border: 3px solid var(--line);
+            border-top-color: var(--blue);
+            border-radius: 50%;
+            animation: spin .8s linear infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .message.error {
+            color: var(--red);
+        }
+
+        .tabs-shell {
+            display: none;
+            margin-top: 18px;
+        }
+
+        .tabs-shell.active {
+            display: block;
+        }
+
+        .tabs {
+            display: flex;
+            align-items: flex-end;
+            gap: 6px;
+            overflow-x: auto;
+            border-bottom: 1px solid var(--line);
+        }
+
+        .tab {
+            border: 1px solid transparent;
+            border-bottom: 0;
+            background: transparent;
+            border-radius: var(--radius) var(--radius) 0 0;
+            padding: 10px 10px 11px 14px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            color: var(--muted);
+            cursor: pointer;
+            white-space: nowrap;
+            max-width: 260px;
+        }
+
+        .tab.active {
+            background: var(--surface);
+            color: var(--ink);
+            border-color: var(--line);
+            box-shadow: 0 -8px 20px rgba(23, 32, 38, .04);
+        }
+
+        .tab-name {
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .tab-close {
+            width: 24px;
+            height: 24px;
+            border: 0;
+            border-radius: 50%;
+            background: transparent;
+            color: var(--muted);
+            cursor: pointer;
+            display: grid;
+            place-items: center;
+        }
+
+        .tab-close:hover {
+            background: #f7dedb;
+            color: var(--red);
+        }
+
+        .panel {
+            display: none;
+            background: var(--surface);
+            border: 1px solid var(--line);
+            border-top: 0;
+            border-radius: 0 0 var(--radius) var(--radius);
+            padding: 20px;
+            box-shadow: var(--shadow);
+        }
+
+        .panel.active {
+            display: block;
+        }
+
+        .company-header {
+            display: grid;
+            grid-template-columns: minmax(220px, 1fr) auto;
+            gap: 16px;
+            align-items: start;
+            margin-bottom: 18px;
+        }
+
+        .company-header h2 {
+            margin: 0;
+            font-size: 1.35rem;
+            letter-spacing: 0;
+        }
+
+        .meta {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            color: var(--muted);
+            font-size: .88rem;
+            margin-top: 6px;
+        }
+
+        .segmented {
+            border: 1px solid var(--line);
+            border-radius: var(--radius);
+            padding: 3px;
+            display: inline-flex;
+            background: var(--surface-2);
+        }
+
+        .segment {
+            border: 0;
+            border-radius: 6px;
+            min-height: 32px;
+            padding: 0 12px;
+            background: transparent;
+            color: var(--muted);
+            cursor: pointer;
+        }
+
+        .segment.active {
+            background: var(--surface);
+            color: var(--ink);
+            box-shadow: 0 1px 4px rgba(23, 32, 38, .09);
+        }
+
+        .kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(6, minmax(150px, 1fr));
+            gap: 12px;
+            margin-bottom: 18px;
+        }
+
+        .kpi {
+            border: 1px solid var(--line);
+            border-radius: var(--radius);
+            padding: 14px;
+            min-height: 102px;
+            background: #fff;
+        }
+
+        .kpi .label {
+            color: var(--muted);
+            font-size: .78rem;
+            text-transform: uppercase;
+            letter-spacing: .04em;
+        }
+
+        .kpi .value {
+            margin-top: 8px;
+            font-size: clamp(1.15rem, 2vw, 1.55rem);
+            font-weight: 750;
+            overflow-wrap: anywhere;
+        }
+
+        .kpi .hint {
+            margin-top: 4px;
+            color: var(--muted);
+            font-size: .82rem;
+        }
+
+        .executive-grid {
+            display: grid;
+            grid-template-columns: 300px minmax(280px, 1fr) 360px;
+            gap: 14px;
+            margin-bottom: 18px;
+        }
+
+        .score-card {
+            border: 1px solid var(--line);
+            border-radius: var(--radius);
+            padding: 16px;
+            background: #ffffff;
+            display: grid;
+            gap: 12px;
+            min-height: 210px;
+        }
+
+        .score-ring {
+            width: 138px;
+            height: 138px;
+            border-radius: 50%;
+            margin: 0 auto;
+            display: grid;
+            place-items: center;
+            background:
+                radial-gradient(circle at center, #fff 0 58%, transparent 59%),
+                conic-gradient(var(--score-color) calc(var(--score) * 1%), #e8eef1 0);
+        }
+
+        .score-ring strong {
+            font-size: 2rem;
+        }
+
+        .score-card h3,
+        .insights-card h3,
+        .mini-card h3 {
+            margin: 0;
+            font-size: 1rem;
+        }
+
+        .score-caption {
+            text-align: center;
+            color: var(--muted);
+            font-size: .9rem;
+        }
+
+        .mini-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(160px, 1fr));
+            gap: 12px;
+        }
+
+        .mini-card {
+            border: 1px solid var(--line);
+            border-radius: var(--radius);
+            background: #fff;
+            padding: 14px;
+            min-height: 99px;
+        }
+
+        .mini-card .value {
+            margin-top: 8px;
+            font-size: 1.35rem;
+            font-weight: 750;
+            overflow-wrap: anywhere;
+        }
+
+        .mini-card .note {
+            margin-top: 4px;
+            color: var(--muted);
+            font-size: .82rem;
+        }
+
+        .insights-card {
+            border: 1px solid var(--line);
+            border-radius: var(--radius);
+            padding: 16px;
+            background: #fff;
+            display: grid;
+            align-content: start;
+            gap: 10px;
+        }
+
+        .insight {
+            display: grid;
+            grid-template-columns: 10px 1fr;
+            gap: 10px;
+            align-items: start;
+            color: var(--ink);
+            font-size: .9rem;
+        }
+
+        .insight::before {
+            content: "";
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            margin-top: 5px;
+            background: var(--insight-color, var(--blue));
+        }
+
+        .composition-strip {
+            display: grid;
+            gap: 9px;
+        }
+
+        .strip-row {
+            display: grid;
+            gap: 5px;
+        }
+
+        .strip-head {
+            display: flex;
+            justify-content: space-between;
+            gap: 8px;
+            color: var(--muted);
+            font-size: .82rem;
+        }
+
+        .stacked-bar {
+            height: 14px;
+            border-radius: 999px;
+            overflow: hidden;
+            display: flex;
+            background: var(--surface-2);
+        }
+
+        .stacked-bar span {
+            min-width: 2px;
+            height: 100%;
+        }
+
+        .content-grid {
+            display: grid;
+            grid-template-columns: 1.2fr .8fr;
+            gap: 16px;
+        }
+
+        .charts-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(260px, 1fr));
+            gap: 16px;
+        }
+
+        .card {
+            border: 1px solid var(--line);
+            border-radius: var(--radius);
+            background: var(--surface);
+            padding: 15px;
+            min-width: 0;
+        }
+
+        .card h3 {
+            margin: 0 0 12px;
+            font-size: 1rem;
+        }
+
+        .chart-box {
+            position: relative;
+            height: 270px;
+        }
+
+        .chart-box.compact {
+            height: 238px;
+        }
+
+        .wide {
+            grid-column: 1 / -1;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        th, td {
+            padding: 10px 9px;
+            border-bottom: 1px solid var(--line);
+            text-align: left;
+            vertical-align: top;
+            font-size: .9rem;
+        }
+
+        th {
+            color: var(--muted);
+            font-weight: 650;
+            background: #f8fafb;
+        }
+
+        td.value-cell, th.value-cell {
+            text-align: right;
+            white-space: nowrap;
+        }
+
+        .quality {
+            display: grid;
+            gap: 10px;
+        }
+
+        .quality-row {
+            display: grid;
+            grid-template-columns: 128px 1fr auto;
+            gap: 10px;
+            align-items: center;
+            font-size: .88rem;
+        }
+
+        .bar {
+            height: 8px;
+            border-radius: 999px;
+            background: var(--surface-2);
+            overflow: hidden;
+        }
+
+        .bar span {
+            display: block;
+            height: 100%;
+            border-radius: inherit;
+            background: var(--teal);
+        }
+
+        .comparison {
+            display: none;
+            margin-top: 18px;
+            background: var(--surface);
+            border: 1px solid var(--line);
+            border-radius: var(--radius);
+            padding: 18px;
+            box-shadow: var(--shadow);
+        }
+
+        .comparison.active {
+            display: block;
+        }
+
+        .comparison-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            margin-bottom: 14px;
+        }
+
+        .comparison-head h2 {
+            margin: 0;
+            font-size: 1.12rem;
+        }
+
+        .comparison-insights {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(170px, 1fr));
+            gap: 12px;
+            margin: 14px 0;
+        }
+
+        .rank-card {
+            border: 1px solid var(--line);
+            border-radius: var(--radius);
+            padding: 13px;
+            background: #fff;
+        }
+
+        .rank-card span {
+            display: block;
+            color: var(--muted);
+            font-size: .78rem;
+            text-transform: uppercase;
+            letter-spacing: .04em;
+        }
+
+        .rank-card strong {
+            display: block;
+            margin-top: 7px;
+            font-size: 1rem;
+            overflow-wrap: anywhere;
+        }
+
+        .rank-card em {
+            display: block;
+            margin-top: 4px;
+            color: var(--muted);
+            font-style: normal;
+            font-size: .84rem;
+        }
+
+        .table-wrap {
+            overflow-x: auto;
+            border: 1px solid var(--line);
+            border-radius: var(--radius);
+        }
+
+        .table-wrap table {
+            min-width: 760px;
+        }
+
+        .empty-state {
+            display: grid;
+            place-items: center;
+            min-height: 210px;
+            color: var(--muted);
+            border: 1px solid var(--line);
+            border-radius: var(--radius);
+            background: #fff;
+            margin-top: 18px;
+        }
+
+        @media (max-width: 1120px) {
+            .executive-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .kpi-grid {
+                grid-template-columns: repeat(3, minmax(150px, 1fr));
+            }
+
+            .content-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        @media (max-width: 740px) {
+            .topbar-inner, .app {
+                width: min(100% - 20px, 1440px);
+            }
+
+            .topbar-inner, .company-header, .comparison-head {
+                align-items: stretch;
+                flex-direction: column;
+                display: flex;
+            }
+
+            .top-actions {
+                justify-content: stretch;
+            }
+
+            .btn {
+                flex: 1;
+            }
+
+            .kpi-grid, .charts-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .mini-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .comparison-insights {
+                grid-template-columns: 1fr;
+            }
+
+            .panel {
+                padding: 14px;
+            }
+
+            .quality-row {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <header class="topbar">
+        <div class="topbar-inner">
+            <div class="brand">
+                <div class="brand-mark">BP</div>
+                <div>
+                    <h1>Analisador de Balanço Patrimonial</h1>
+                    <p>PDFs locais, abas por empresa e comparação automática</p>
+                </div>
+            </div>
+            <div class="top-actions">
+                <button class="btn" id="presentationButton" type="button">Modo apresentação</button>
+                <button class="btn" id="clearButton" type="button">Limpar</button>
+                <button class="btn primary" id="pickButton" type="button">Adicionar PDFs</button>
+            </div>
+        </div>
+    </header>
+
+    <main class="app">
+        <section class="drop-zone" id="dropZone">
+            <div class="drop-copy">
+                <strong>Solte os balanços patrimoniais aqui</strong>
+                <span>Também é possível carregar vários PDFs de uma vez.</span>
+            </div>
+            <input type="file" id="fileInput" accept="application/pdf,.pdf" multiple>
+        </section>
+
+        <div class="status-row">
+            <div class="loading" id="loading"><span class="spinner"></span><span id="loadingText">Processando...</span></div>
+            <div class="message error" id="message"></div>
+        </div>
+
+        <section class="tabs-shell" id="tabsShell">
+            <div class="tabs" id="tabs"></div>
+            <div id="panels"></div>
+        </section>
+
+        <section class="comparison" id="comparison">
+            <div class="comparison-head">
+                <h2>Comparação entre empresas</h2>
+                <div class="segmented" id="comparisonMode">
+                    <button class="segment active" type="button" data-mode="totals">Totais</button>
+                    <button class="segment" type="button" data-mode="ratios">Indicadores</button>
+                </div>
+            </div>
+            <div class="card">
+                <div class="chart-box">
+                    <canvas id="comparisonChart"></canvas>
+                </div>
+            </div>
+            <div class="comparison-insights" id="comparisonInsights"></div>
+            <div class="table-wrap" id="comparisonTable"></div>
+        </section>
+
+        <section class="empty-state" id="emptyState">
+            Nenhum balanço carregado.
+        </section>
+    </main>
+
+    <script>
+        pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+
+        const state = {
+            companies: [],
+            activeId: null,
+            nextId: 1,
+            charts: new Map(),
+            comparisonChart: null,
+            comparisonMode: "totals"
+        };
+
+        const colors = {
+            blue: "#2f6f9f",
+            teal: "#248f7b",
+            gold: "#b47a1b",
+            coral: "#be5a42",
+            green: "#357a47",
+            red: "#b53c45",
+            gray: "#7a8790"
+        };
+
+        const els = {
+            fileInput: document.getElementById("fileInput"),
+            pickButton: document.getElementById("pickButton"),
+            presentationButton: document.getElementById("presentationButton"),
+            clearButton: document.getElementById("clearButton"),
+            dropZone: document.getElementById("dropZone"),
+            loading: document.getElementById("loading"),
+            loadingText: document.getElementById("loadingText"),
+            message: document.getElementById("message"),
+            tabsShell: document.getElementById("tabsShell"),
+            tabs: document.getElementById("tabs"),
+            panels: document.getElementById("panels"),
+            comparison: document.getElementById("comparison"),
+            comparisonTable: document.getElementById("comparisonTable"),
+            comparisonInsights: document.getElementById("comparisonInsights"),
+            comparisonMode: document.getElementById("comparisonMode"),
+            emptyState: document.getElementById("emptyState")
+        };
+
+        els.pickButton.addEventListener("click", () => els.fileInput.click());
+        els.fileInput.addEventListener("change", event => handleFiles(event.target.files));
+        els.clearButton.addEventListener("click", clearAll);
+        els.presentationButton.addEventListener("click", async () => {
+            if (!document.fullscreenElement) {
+                await document.documentElement.requestFullscreen?.();
+                els.presentationButton.textContent = "Sair da apresentação";
+            } else {
+                await document.exitFullscreen?.();
+                els.presentationButton.textContent = "Modo apresentação";
+            }
+        });
+
+        els.dropZone.addEventListener("dragover", event => {
+            event.preventDefault();
+            els.dropZone.classList.add("drag-over");
+        });
+
+        els.dropZone.addEventListener("dragleave", event => {
+            event.preventDefault();
+            els.dropZone.classList.remove("drag-over");
+        });
+
+        els.dropZone.addEventListener("drop", event => {
+            event.preventDefault();
+            els.dropZone.classList.remove("drag-over");
+            handleFiles(event.dataTransfer.files);
+        });
+
+        els.comparisonMode.addEventListener("click", event => {
+            const button = event.target.closest("[data-mode]");
+            if (!button) return;
+            state.comparisonMode = button.dataset.mode;
+            els.comparisonMode.querySelectorAll(".segment").forEach(item => item.classList.toggle("active", item === button));
+            updateComparison();
+        });
+
+        document.addEventListener("dragover", event => event.preventDefault());
+        document.addEventListener("drop", event => event.preventDefault());
+        document.addEventListener("fullscreenchange", () => {
+            els.presentationButton.textContent = document.fullscreenElement ? "Sair da apresentação" : "Modo apresentação";
+        });
+
+        async function handleFiles(fileList) {
+            const files = Array.from(fileList || []).filter(file => file.name.toLowerCase().endsWith(".pdf") || file.type === "application/pdf");
+            if (!files.length) {
+                showMessage("Selecione pelo menos um arquivo PDF.");
+                return;
+            }
+
+            showMessage("");
+            showLoading(true, `Processando ${files.length} arquivo(s)...`);
+
+            for (const file of files) {
+                try {
+                    showLoading(true, `Lendo ${file.name}...`);
+                    const parsed = await parsePdf(file);
+                    addCompany(parsed);
+                } catch (error) {
+                    console.error(error);
+                    showMessage(`Não consegui processar "${file.name}". ${error.message || ""}`);
+                }
+            }
+
+            showLoading(false);
+            els.fileInput.value = "";
+            renderShellState();
+        }
+
+        async function parsePdf(file) {
+            const buffer = await file.arrayBuffer();
+            const pdf = await pdfjsLib.getDocument({ data: buffer }).promise;
+            const rows = [];
+            let plainText = "";
+
+            for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
+                const page = await pdf.getPage(pageNumber);
+                const viewport = page.getViewport({ scale: 1 });
+                const content = await page.getTextContent();
+                const pageRows = rowsFromTextItems(content.items, viewport.width);
+                rows.push(...pageRows);
+                plainText += pageRows.map(row => `${row.left} ${row.right}`.trim()).join("\n") + "\n";
+            }
+
+            return parseBalanceRows(rows, plainText, file.name);
+        }
+
+        function rowsFromTextItems(items, pageWidth) {
+            const grouped = [];
+
+            items
+                .filter(item => item.str && item.str.trim())
+                .map(item => ({
+                    text: item.str.trim(),
+                    x: item.transform[4],
+                    y: item.transform[5],
+                    width: item.width || 0
+                }))
+                .sort((a, b) => b.y - a.y || a.x - b.x)
+                .forEach(item => {
+                    let row = grouped.find(candidate => Math.abs(candidate.y - item.y) < 3);
+                    if (!row) {
+                        row = { y: item.y, items: [] };
+                        grouped.push(row);
+                    }
+                    row.items.push(item);
+                });
+
+            return grouped
+                .sort((a, b) => b.y - a.y)
+                .map(row => {
+                    row.items.sort((a, b) => a.x - b.x);
+                    const splitX = pageWidth * 0.52;
+                    const left = joinItems(row.items.filter(item => item.x < splitX));
+                    const right = joinItems(row.items.filter(item => item.x >= splitX));
+                    return { left, right, text: `${left} ${right}`.trim() };
+                })
+                .filter(row => row.text);
+        }
+
+        function joinItems(items) {
+            return items.map(item => item.text).join(" ").replace(/\s+/g, " ").trim();
+        }
+
+        function parseBalanceRows(rows, text, fileName) {
+            const unitScale = /EM\s+MILHARES/i.test(removeAccents(text)) ? 1000 : 1;
+            const companyName = extractCompanyName(text, fileName);
+            const date = extractDate(text);
+            const hasTwoViews = detectTwoViews(text, rows);
+            const viewKeys = hasTwoViews ? ["controladora", "consolidado"] : ["demonstrativo"];
+
+            const views = {};
+            viewKeys.forEach((key, index) => {
+                const amountIndex = hasTwoViews ? index : 0;
+                views[key] = buildView(rows, amountIndex, unitScale);
+            });
+
+            const selectedView = views.consolidado ? "consolidado" : viewKeys[0];
+            const confidence = assessConfidence(views[selectedView]);
+
+            return {
+                id: state.nextId++,
+                fileName,
+                name: companyName,
+                date,
+                unitScale,
+                views,
+                selectedView,
+                confidence
+            };
+        }
+
+        function buildView(rows, amountIndex, unitScale) {
+            const ativoCirculante = valueByLabel(rows, "left", /TOTAL DO CIRCULANTE/, amountIndex, unitScale);
+            const ativoNaoCirculante = valueByLabel(rows, "left", /TOTAL DO NAO CIRCULANTE/, amountIndex, unitScale);
+            const ativoTotal = valueByLabel(rows, "left", /TOTAL DO ATIVO/, amountIndex, unitScale) || ativoCirculante + ativoNaoCirculante;
+
+            const passivoCirculante = valueByLabel(rows, "right", /TOTAL DO CIRCULANTE/, amountIndex, unitScale);
+            const passivoNaoCirculante = valueByLabel(rows, "right", /TOTAL DO NAO CIRCULANTE/, amountIndex, unitScale);
+            const patrimonioLiquido = patrimonioValue(rows, amountIndex, unitScale, ativoTotal, passivoCirculante, passivoNaoCirculante);
+            const passivoTotal = valueByLabel(rows, "right", /TOTAL DO PASSIVO.*PATRIMONIO LIQUIDO/, amountIndex, unitScale) || passivoCirculante + passivoNaoCirculante + patrimonioLiquido;
+
+            const ativoItems = [
+                ...sectionItems(rows, "left", /CIRCULANTE/, /TOTAL DO CIRCULANTE/, amountIndex, unitScale, "Ativo circulante"),
+                ...sectionItems(rows, "left", /NAO CIRCULANTE/, /TOTAL DO NAO CIRCULANTE/, amountIndex, unitScale, "Ativo não circulante")
+            ].sort((a, b) => Math.abs(b.value) - Math.abs(a.value)).slice(0, 8);
+
+            const passivoItems = [
+                ...sectionItems(rows, "right", /CIRCULANTE/, /TOTAL DO CIRCULANTE/, amountIndex, unitScale, "Passivo circulante"),
+                ...sectionItems(rows, "right", /NAO CIRCULANTE/, /TOTAL DO NAO CIRCULANTE/, amountIndex, unitScale, "Passivo não circulante"),
+                ...patrimonioItems(rows, amountIndex, unitScale)
+            ].sort((a, b) => Math.abs(b.value) - Math.abs(a.value)).slice(0, 8);
+
+            const totalPassivoExigivel = passivoCirculante + passivoNaoCirculante;
+            const capitalGiroLiquido = ativoCirculante - passivoCirculante;
+            const equilibrio = ativoTotal ? Math.abs(ativoTotal - passivoTotal) / ativoTotal : 0;
+            const indicadores = {
+                liquidezCorrente: safeRatio(ativoCirculante, passivoCirculante),
+                endividamentoGeral: safeRatio(totalPassivoExigivel, ativoTotal),
+                composicaoEndividamento: safeRatio(passivoCirculante, totalPassivoExigivel),
+                imobilizacaoPL: safeRatio(ativoNaoCirculante, patrimonioLiquido),
+                participacaoCapitalTerceiros: safeRatio(totalPassivoExigivel, patrimonioLiquido),
+                capitalProprio: safeRatio(patrimonioLiquido, ativoTotal),
+                capitalGiroLiquido: capitalGiroLiquido,
+                necessidadeCapitalGiro: safeRatio(capitalGiroLiquido, ativoTotal),
+                solvencia: safeRatio(ativoTotal, totalPassivoExigivel),
+                balanceCheck: equilibrio
+            };
+            const score = healthScore(indicadores);
+
+            return {
+                ativo: {
+                    circulante: ativoCirculante,
+                    naoCirculante: ativoNaoCirculante,
+                    total: ativoTotal,
+                    items: ativoItems
+                },
+                passivo: {
+                    circulante: passivoCirculante,
+                    naoCirculante: passivoNaoCirculante,
+                    exigivel: totalPassivoExigivel,
+                    total: passivoTotal,
+                    items: passivoItems
+                },
+                patrimonioLiquido,
+                indicadores,
+                score
+            };
+        }
+
+        function detectTwoViews(text, rows) {
+            const normalized = removeAccents(text).toUpperCase();
+            if (normalized.includes("CONTROLADORA") && normalized.includes("CONSOLIDADO")) return true;
+            return rows.some(row => moneyValues(row.left).length >= 2 || moneyValues(row.right).length >= 2);
+        }
+
+        function extractCompanyName(text, fileName) {
+            const firstLines = text.split(/\n+/).map(line => line.trim()).filter(Boolean).slice(0, 8);
+            const ignored = /BALANCO|PATRIMONIAL|DEMONSTRACOES|EM \d|ATIVO|PASSIVO|CONTROLADORA|CONSOLIDADO/i;
+            const candidate = firstLines.find(line => line.length > 5 && !ignored.test(removeAccents(line)));
+            return titleCase((candidate || fileName.replace(/\.pdf$/i, "")).replace(/\s*\(\d+\)\s*$/g, "").trim());
+        }
+
+        function extractDate(text) {
+            const match = text.match(/\b\d{2}\/\d{2}\/\d{4}\b/);
+            if (match) return match[0];
+
+            const monthMatch = text.match(/(?:em|de)\s+(\d{1,2})\s+de\s+([a-zç]+)\s+de\s+(\d{4})/i);
+            if (!monthMatch) return "";
+
+            const months = {
+                janeiro: "01", fevereiro: "02", marco: "03", março: "03", abril: "04", maio: "05", junho: "06",
+                julho: "07", agosto: "08", setembro: "09", outubro: "10", novembro: "11", dezembro: "12"
+            };
+            const day = monthMatch[1].padStart(2, "0");
+            const month = months[monthMatch[2].toLowerCase()] || "01";
+            return `${day}/${month}/${monthMatch[3]}`;
+        }
+
+        function valueByLabel(rows, side, labelRegex, amountIndex, unitScale) {
+            const row = rows.find(item => labelRegex.test(normalize(item[side])));
+            if (!row) return 0;
+            return pickAmount(moneyValues(row[side], unitScale), amountIndex);
+        }
+
+        function patrimonioValue(rows, amountIndex, unitScale, ativoTotal, passivoCirculante, passivoNaoCirculante) {
+            const explicit = valueByLabel(rows, "right", /TOTAL DO PATRIMONIO LIQUIDO/, amountIndex, unitScale);
+            if (explicit) return explicit;
+
+            const start = rows.findIndex(row => /PATRIMONIO LIQUIDO/.test(normalize(row.right)));
+            const end = rows.findIndex((row, index) => index > start && /TOTAL DO PASSIVO/.test(normalize(row.right)));
+            if (start >= 0) {
+                const section = rows.slice(start + 1, end > start ? end : rows.length);
+                const numericRows = section
+                    .map(row => ({ row, values: moneyValues(row.right, unitScale) }))
+                    .filter(item => item.values.length);
+                const totalRow = numericRows[numericRows.length - 1];
+                if (totalRow) return pickAmount(totalRow.values, amountIndex);
+            }
+
+            return Math.max(ativoTotal - passivoCirculante - passivoNaoCirculante, 0);
+        }
+
+        function sectionItems(rows, side, startRegex, endRegex, amountIndex, unitScale, group) {
+            const start = rows.findIndex(row => startRegex.test(normalize(row[side])) && !/TOTAL/.test(normalize(row[side])));
+            const end = rows.findIndex((row, index) => index > start && endRegex.test(normalize(row[side])));
+            if (start < 0 || end < 0) return [];
+
+            return rows.slice(start + 1, end).map(row => {
+                const values = moneyValues(row[side], unitScale);
+                const value = pickAmount(values, amountIndex);
+                const label = cleanAccountLabel(row[side]);
+                return { label, value, group };
+            }).filter(item => item.label && Math.abs(item.value) > 0);
+        }
+
+        function patrimonioItems(rows, amountIndex, unitScale) {
+            const start = rows.findIndex(row => /PATRIMONIO LIQUIDO/.test(normalize(row.right)));
+            const end = rows.findIndex((row, index) => index > start && /TOTAL DO PASSIVO/.test(normalize(row.right)));
+            if (start < 0) return [];
+
+            return rows.slice(start + 1, end > start ? end : rows.length).map(row => {
+                const values = moneyValues(row.right, unitScale);
+                const value = pickAmount(values, amountIndex);
+                const label = cleanAccountLabel(row.right);
+                return { label, value, group: "Patrimônio líquido" };
+            }).filter(item => item.label && Math.abs(item.value) > 0);
+        }
+
+        function moneyValues(text, unitScale = 1) {
+            text = repairSpacedAmounts(text);
+            const pattern = /\(\s*\d{1,3}(?:\.\d{3})+(?:,\d+)?\s*\)|-?\d{1,3}(?:\.\d{3})+(?:,\d+)?|-?\d+(?:,\d+)?/g;
+            const matches = text.match(pattern) || [];
+            return matches.map(value => parseMoney(value, unitScale)).filter(value => Number.isFinite(value));
+        }
+
+        function pickAmount(values, amountIndex) {
+            if (!values.length) return 0;
+            const lastValues = values.slice(-2);
+            return lastValues[Math.min(amountIndex, lastValues.length - 1)] || 0;
+        }
+
+        function parseMoney(value, unitScale) {
+            const negative = /^\s*\(/.test(value) || value.trim().startsWith("-");
+            const cleaned = value.replace(/[()]/g, "").replace(/\./g, "").replace(",", ".").replace(/[^\d.-]/g, "");
+            const parsed = Number.parseFloat(cleaned);
+            return (negative ? -Math.abs(parsed) : parsed) * unitScale;
+        }
+
+        function cleanAccountLabel(text) {
+            return repairSpacedAmounts(text)
+                .replace(/\(\s*\d{1,3}(?:\.\d{3})+(?:,\d+)?\s*\)/g, "")
+                .replace(/-?\d{1,3}(?:\.\d{3})+(?:,\d+)?|-?\d+(?:,\d+)?/g, "")
+                .replace(/^#+\s*|\s*#+$/g, "")
+                .replace(/\s+/g, " ")
+                .trim();
+        }
+
+        function repairSpacedAmounts(text) {
+            return String(text || "")
+                .replace(/\b([1-9])\s+\.(\d{3})\b/g, "$1.$2")
+                .replace(/\b([1-9])\s+([0-9]\.\d{3})\b/g, "$1$2");
+        }
+
+        function safeRatio(numerator, denominator) {
+            return denominator ? numerator / denominator : 0;
+        }
+
+        function healthScore(indicators) {
+            const liquidity = clamp(indicators.liquidezCorrente / 1.6, 0, 1);
+            const leverage = clamp(1 - (indicators.endividamentoGeral - 0.35) / 0.55, 0, 1);
+            const shortDebt = clamp(1 - (indicators.composicaoEndividamento - 0.35) / 0.55, 0, 1);
+            const equity = clamp(indicators.capitalProprio / 0.45, 0, 1);
+            const balance = clamp(1 - indicators.balanceCheck / 0.04, 0, 1);
+            return Math.round((liquidity * 25) + (leverage * 25) + (shortDebt * 15) + (equity * 25) + (balance * 10));
+        }
+
+        function clamp(value, min, max) {
+            return Math.min(max, Math.max(min, value || 0));
+        }
+
+        function assessConfidence(view) {
+            const checks = [
+                view.ativo.total > 0,
+                view.ativo.circulante > 0 || view.ativo.naoCirculante > 0,
+                view.passivo.circulante > 0 || view.passivo.naoCirculante > 0,
+                view.patrimonioLiquido !== 0,
+                Math.abs(view.ativo.total - view.passivo.total) <= Math.max(view.ativo.total * 0.04, 1)
+            ];
+            return Math.round((checks.filter(Boolean).length / checks.length) * 100);
+        }
+
+        function addCompany(company) {
+            state.companies.push(company);
+            state.activeId = company.id;
+            renderTabs();
+            renderPanels();
+            activateTab(company.id);
+            updateComparison();
+        }
+
+        function renderTabs() {
+            els.tabs.innerHTML = "";
+            state.companies.forEach(company => {
+                const tab = document.createElement("button");
+                tab.type = "button";
+                tab.className = "tab";
+                tab.dataset.id = company.id;
+                tab.innerHTML = `<span class="tab-name">${escapeHtml(company.name)}</span><button class="tab-close" type="button" aria-label="Fechar">×</button>`;
+                tab.addEventListener("click", event => {
+                    if (event.target.closest(".tab-close")) {
+                        removeCompany(company.id);
+                    } else {
+                        activateTab(company.id);
+                    }
+                });
+                els.tabs.appendChild(tab);
+            });
+        }
+
+        function renderPanels() {
+            els.panels.innerHTML = "";
+            state.companies.forEach(company => {
+                const panel = document.createElement("article");
+                panel.className = "panel";
+                panel.id = `panel-${company.id}`;
+                panel.innerHTML = companyTemplate(company);
+                els.panels.appendChild(panel);
+            });
+
+            els.panels.querySelectorAll("[data-view]").forEach(button => {
+                button.addEventListener("click", () => {
+                    const company = state.companies.find(item => item.id === Number(button.dataset.company));
+                    if (!company) return;
+                    company.selectedView = button.dataset.view;
+                    renderPanels();
+                    activateTab(company.id);
+                    updateComparison();
+                });
+            });
+
+            requestAnimationFrame(() => {
+                state.companies.forEach(company => renderCompanyCharts(company));
+            });
+        }
+
+        function companyTemplate(company) {
+            const view = selectedView(company);
+            const indicators = view.indicadores;
+            const hasViews = Object.keys(company.views).length > 1;
+            const viewButtons = hasViews ? `
+                <div class="segmented">
+                    ${Object.keys(company.views).map(key => `
+                        <button class="segment ${company.selectedView === key ? "active" : ""}" type="button" data-company="${company.id}" data-view="${key}">
+                            ${viewLabel(key)}
+                        </button>
+                    `).join("")}
+                </div>` : "";
+
+            return `
+                <div class="company-header">
+                    <div>
+                        <h2>${escapeHtml(company.name)}</h2>
+                        <div class="meta">
+                            <span>${escapeHtml(company.fileName)}</span>
+                            ${company.date ? `<span>${company.date}</span>` : ""}
+                            <span>${company.unitScale === 1000 ? "Valores convertidos de milhares de reais" : "Valores em reais"}</span>
+                            <span>Leitura ${company.confidence}%</span>
+                        </div>
+                    </div>
+                    ${viewButtons}
+                </div>
+
+                <div class="executive-grid">
+                    ${executiveScoreCard(view)}
+                    <div class="mini-grid">
+                        ${miniMetric("Capital de giro líquido", formatCurrency(indicators.capitalGiroLiquido), indicators.capitalGiroLiquido >= 0 ? "Folga operacional de curto prazo" : "Pressão no curto prazo")}
+                        ${miniMetric("Capital próprio / Ativo", formatPercent(indicators.capitalProprio), "Quanto do ativo é financiado por PL")}
+                        ${miniMetric("Solvência patrimonial", formatRatio(indicators.solvencia), "Ativo total / passivo exigível")}
+                        ${miniMetric("Dívida / PL", formatRatio(indicators.participacaoCapitalTerceiros), "Alavancagem sobre capital próprio")}
+                        <div class="mini-card" style="grid-column:1 / -1">
+                            <h3>Equação patrimonial</h3>
+                            ${compositionStrip(view)}
+                        </div>
+                    </div>
+                    <div class="insights-card">
+                        <h3>Leitura executiva</h3>
+                        ${executiveInsights(view).map(item => `<div class="insight" style="--insight-color:${item.color}">${item.text}</div>`).join("")}
+                    </div>
+                </div>
+
+                <div class="kpi-grid">
+                    ${kpi("Ativo total", formatCurrency(view.ativo.total), "Base patrimonial")}
+                    ${kpi("Passivo exigível", formatCurrency(view.passivo.exigivel), "Circulante + não circulante")}
+                    ${kpi("Patrimônio líquido", formatCurrency(view.patrimonioLiquido), "Capital próprio")}
+                    ${kpi("Liquidez corrente", formatRatio(indicators.liquidezCorrente), "Ativo circ. / Passivo circ.")}
+                    ${kpi("Endividamento", formatPercent(indicators.endividamentoGeral), "Passivo exigível / Ativo")}
+                    ${kpi("Curto prazo", formatPercent(indicators.composicaoEndividamento), "Participação do passivo circ.")}
+                </div>
+
+                <div class="content-grid">
+                    <div class="charts-grid">
+                        <div class="card">
+                            <h3>Estrutura do ativo</h3>
+                            <div class="chart-box"><canvas id="asset-${company.id}"></canvas></div>
+                        </div>
+                        <div class="card">
+                            <h3>Passivo e patrimônio líquido</h3>
+                            <div class="chart-box"><canvas id="liability-${company.id}"></canvas></div>
+                        </div>
+                        <div class="card">
+                            <h3>Radar de saúde financeira</h3>
+                            <div class="chart-box compact"><canvas id="radar-${company.id}"></canvas></div>
+                        </div>
+                        <div class="card">
+                            <h3>Maiores contas identificadas</h3>
+                            <div class="chart-box compact"><canvas id="accounts-${company.id}"></canvas></div>
+                        </div>
+                        <div class="card wide">
+                            <h3>Composição patrimonial</h3>
+                            <div class="chart-box"><canvas id="structure-${company.id}"></canvas></div>
+                        </div>
+                        <div class="card wide">
+                            <h3>Origem e aplicação dos recursos</h3>
+                            <div class="chart-box compact"><canvas id="funding-${company.id}"></canvas></div>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <h3>Principais contas</h3>
+                        ${accountsTable([...view.ativo.items, ...view.passivo.items].sort((a, b) => Math.abs(b.value) - Math.abs(a.value)).slice(0, 10))}
+                        <h3 style="margin-top:18px">Leitura dos blocos</h3>
+                        ${qualityBars(view)}
+                    </div>
+                </div>
+            `;
+        }
+
+        function executiveScoreCard(view) {
+            const score = view.score || 0;
+            const color = score >= 75 ? colors.green : score >= 55 ? colors.gold : colors.red;
+            const label = score >= 75 ? "Perfil confortável" : score >= 55 ? "Perfil em atenção" : "Perfil pressionado";
+            return `
+                <div class="score-card">
+                    <h3>Score patrimonial</h3>
+                    <div class="score-ring" style="--score:${score}; --score-color:${color}">
+                        <strong>${score}</strong>
+                    </div>
+                    <div class="score-caption">${label}</div>
+                    <div class="composition-strip">
+                        <div class="strip-row">
+                            <div class="strip-head"><span>Precisão da leitura</span><strong>${formatPercent(clamp(1 - view.indicadores.balanceCheck, 0, 1))}</strong></div>
+                            <div class="stacked-bar"><span style="width:${clamp(1 - view.indicadores.balanceCheck, 0, 1) * 100}%; background:${colors.blue}"></span></div>
+                        </div>
+                    </div>
+                </div>`;
+        }
+
+        function miniMetric(label, value, note) {
+            return `<div class="mini-card"><h3>${label}</h3><div class="value">${value}</div><div class="note">${note}</div></div>`;
+        }
+
+        function compositionStrip(view) {
+            const assetCurrent = clamp(safeRatio(view.ativo.circulante, view.ativo.total), 0, 1) * 100;
+            const assetNonCurrent = clamp(safeRatio(view.ativo.naoCirculante, view.ativo.total), 0, 1) * 100;
+            const debt = clamp(safeRatio(view.passivo.exigivel, view.passivo.total || view.ativo.total), 0, 1) * 100;
+            const equity = clamp(safeRatio(view.patrimonioLiquido, view.passivo.total || view.ativo.total), 0, 1) * 100;
+            return `
+                <div class="composition-strip">
+                    <div class="strip-row">
+                        <div class="strip-head"><span>Ativos</span><strong>${formatCurrency(view.ativo.total)}</strong></div>
+                        <div class="stacked-bar">
+                            <span title="Circulante" style="width:${assetCurrent}%; background:${colors.teal}"></span>
+                            <span title="Não circulante" style="width:${assetNonCurrent}%; background:${colors.blue}"></span>
+                        </div>
+                    </div>
+                    <div class="strip-row">
+                        <div class="strip-head"><span>Financiamento</span><strong>${formatCurrency(view.passivo.total || view.ativo.total)}</strong></div>
+                        <div class="stacked-bar">
+                            <span title="Passivo exigível" style="width:${debt}%; background:${colors.coral}"></span>
+                            <span title="Patrimônio líquido" style="width:${equity}%; background:${colors.green}"></span>
+                        </div>
+                    </div>
+                </div>`;
+        }
+
+        function executiveInsights(view) {
+            const i = view.indicadores;
+            const insights = [];
+            insights.push({
+                color: i.liquidezCorrente >= 1 ? colors.green : colors.red,
+                text: i.liquidezCorrente >= 1
+                    ? `Liquidez corrente de ${formatRatio(i.liquidezCorrente)} indica cobertura do passivo de curto prazo.`
+                    : `Liquidez corrente de ${formatRatio(i.liquidezCorrente)} sinaliza atenção ao capital de giro.`
+            });
+            insights.push({
+                color: i.endividamentoGeral <= 0.6 ? colors.green : colors.gold,
+                text: `${formatPercent(i.endividamentoGeral)} do ativo é financiado por passivo exigível.`
+            });
+            insights.push({
+                color: i.capitalProprio >= 0.3 ? colors.blue : colors.gold,
+                text: `Capital próprio representa ${formatPercent(i.capitalProprio)} da estrutura patrimonial.`
+            });
+            insights.push({
+                color: i.composicaoEndividamento <= 0.45 ? colors.teal : colors.coral,
+                text: `${formatPercent(i.composicaoEndividamento)} da dívida está concentrada no curto prazo.`
+            });
+            return insights;
+        }
+
+        function kpi(label, value, hint) {
+            return `<div class="kpi"><div class="label">${label}</div><div class="value">${value}</div><div class="hint">${hint}</div></div>`;
+        }
+
+        function accountsTable(items) {
+            if (!items.length) return "<p class=\"meta\">Nenhuma conta detalhada foi identificada.</p>";
+            return `
+                <div class="table-wrap">
+                    <table>
+                        <thead><tr><th>Conta</th><th>Grupo</th><th class="value-cell">Valor</th></tr></thead>
+                        <tbody>
+                            ${items.map(item => `
+                                <tr>
+                                    <td>${escapeHtml(item.label)}</td>
+                                    <td>${escapeHtml(item.group)}</td>
+                                    <td class="value-cell">${formatCurrency(item.value)}</td>
+                                </tr>
+                            `).join("")}
+                        </tbody>
+                    </table>
+                </div>`;
+        }
+
+        function qualityBars(view) {
+            const entries = [
+                ["Ativo circulante", view.ativo.circulante, view.ativo.total],
+                ["Ativo não circ.", view.ativo.naoCirculante, view.ativo.total],
+                ["Passivo circ.", view.passivo.circulante, view.passivo.exigivel],
+                ["Passivo não circ.", view.passivo.naoCirculante, view.passivo.exigivel],
+                ["PL / Ativo", view.patrimonioLiquido, view.ativo.total]
+            ];
+
+            return `<div class="quality">${entries.map(([label, value, total]) => {
+                const percent = Math.max(0, Math.min(100, safeRatio(value, total) * 100));
+                return `
+                    <div class="quality-row">
+                        <span>${label}</span>
+                        <div class="bar"><span style="width:${percent}%"></span></div>
+                        <strong>${formatPercent(percent / 100)}</strong>
+                    </div>`;
+            }).join("")}</div>`;
+        }
+
+        function renderCompanyCharts(company) {
+            const view = selectedView(company);
+            destroyChart(`asset-${company.id}`);
+            destroyChart(`liability-${company.id}`);
+            destroyChart(`structure-${company.id}`);
+            destroyChart(`radar-${company.id}`);
+            destroyChart(`accounts-${company.id}`);
+            destroyChart(`funding-${company.id}`);
+
+            createChart(`asset-${company.id}`, {
+                type: "doughnut",
+                data: {
+                    labels: ["Circulante", "Não circulante"],
+                    datasets: [{ data: [view.ativo.circulante, view.ativo.naoCirculante], backgroundColor: [colors.teal, colors.blue] }]
+                },
+                options: doughnutOptions()
+            });
+
+            createChart(`liability-${company.id}`, {
+                type: "doughnut",
+                data: {
+                    labels: ["Passivo circulante", "Passivo não circulante", "Patrimônio líquido"],
+                    datasets: [{ data: [view.passivo.circulante, view.passivo.naoCirculante, view.patrimonioLiquido], backgroundColor: [colors.coral, colors.gold, colors.green] }]
+                },
+                options: doughnutOptions()
+            });
+
+            createChart(`radar-${company.id}`, {
+                type: "radar",
+                data: {
+                    labels: ["Liquidez", "Baixa dívida", "Capital próprio", "Curto prazo", "Equilíbrio"],
+                    datasets: [{
+                        label: "Score",
+                        data: radarData(view),
+                        borderColor: colors.blue,
+                        backgroundColor: "rgba(47, 111, 159, 0.18)",
+                        pointBackgroundColor: colors.blue
+                    }]
+                },
+                options: radarOptions()
+            });
+
+            const topAccounts = [...view.ativo.items, ...view.passivo.items]
+                .sort((a, b) => Math.abs(b.value) - Math.abs(a.value))
+                .slice(0, 7)
+                .reverse();
+
+            createChart(`accounts-${company.id}`, {
+                type: "bar",
+                data: {
+                    labels: topAccounts.map(item => shortName(item.label)),
+                    datasets: [{
+                        label: "Valor",
+                        data: topAccounts.map(item => Math.abs(item.value)),
+                        backgroundColor: topAccounts.map(item => item.group.includes("Ativo") ? colors.blue : item.group.includes("Patrim") ? colors.green : colors.coral),
+                        borderRadius: 6
+                    }]
+                },
+                options: horizontalBarOptions()
+            });
+
+            createChart(`structure-${company.id}`, {
+                type: "bar",
+                data: {
+                    labels: ["Ativo circ.", "Ativo não circ.", "Passivo circ.", "Passivo não circ.", "PL"],
+                    datasets: [{
+                        label: "Valor",
+                        data: [view.ativo.circulante, view.ativo.naoCirculante, view.passivo.circulante, view.passivo.naoCirculante, view.patrimonioLiquido],
+                        backgroundColor: [colors.teal, colors.blue, colors.coral, colors.gold, colors.green],
+                        borderRadius: 6
+                    }]
+                },
+                options: barOptions()
+            });
+
+            createChart(`funding-${company.id}`, {
+                type: "bar",
+                data: {
+                    labels: ["Aplicação", "Origem"],
+                    datasets: [
+                        { label: "Curto prazo", data: [view.ativo.circulante, view.passivo.circulante], backgroundColor: colors.teal, borderRadius: 6 },
+                        { label: "Longo prazo", data: [view.ativo.naoCirculante, view.passivo.naoCirculante], backgroundColor: colors.blue, borderRadius: 6 },
+                        { label: "Capital próprio", data: [0, view.patrimonioLiquido], backgroundColor: colors.green, borderRadius: 6 }
+                    ]
+                },
+                options: stackedBarOptions()
+            });
+        }
+
+        function createChart(id, config) {
+            const canvas = document.getElementById(id);
+            if (!canvas || typeof Chart === "undefined") return;
+            state.charts.set(id, new Chart(canvas, config));
+        }
+
+        function destroyChart(id) {
+            const chart = state.charts.get(id);
+            if (chart) chart.destroy();
+            state.charts.delete(id);
+        }
+
+        function doughnutOptions() {
+            return {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { position: "bottom" },
+                    tooltip: { callbacks: { label: context => `${context.label}: ${formatCurrency(context.raw)}` } }
+                }
+            };
+        }
+
+        function barOptions() {
+            return {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: false },
+                    tooltip: { callbacks: { label: context => formatCurrency(context.raw) } }
+                },
+                scales: {
+                    y: { ticks: { callback: value => formatCompact(value) } },
+                    x: { grid: { display: false } }
+                }
+            };
+        }
+
+        function radarData(view) {
+            const i = view.indicadores;
+            return [
+                clamp(i.liquidezCorrente / 1.6, 0, 1) * 100,
+                clamp(1 - (i.endividamentoGeral - 0.35) / 0.55, 0, 1) * 100,
+                clamp(i.capitalProprio / 0.45, 0, 1) * 100,
+                clamp(1 - (i.composicaoEndividamento - 0.35) / 0.55, 0, 1) * 100,
+                clamp(1 - i.balanceCheck / 0.04, 0, 1) * 100
+            ];
+        }
+
+        function radarOptions() {
+            return {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: false },
+                    tooltip: { callbacks: { label: context => `${formatNumber(context.raw)} pontos` } }
+                },
+                scales: {
+                    r: {
+                        min: 0,
+                        max: 100,
+                        ticks: { stepSize: 25, backdropColor: "transparent" },
+                        pointLabels: { font: { size: 11 } }
+                    }
+                }
+            };
+        }
+
+        function horizontalBarOptions() {
+            return {
+                indexAxis: "y",
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: false },
+                    tooltip: { callbacks: { label: context => formatCurrency(context.raw) } }
+                },
+                scales: {
+                    x: { ticks: { callback: value => formatCompact(value) } },
+                    y: { grid: { display: false } }
+                }
+            };
+        }
+
+        function stackedBarOptions() {
+            return {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    tooltip: { callbacks: { label: context => `${context.dataset.label}: ${formatCurrency(context.raw)}` } }
+                },
+                scales: {
+                    x: { stacked: true, grid: { display: false } },
+                    y: { stacked: true, ticks: { callback: value => formatCompact(value) } }
+                }
+            };
+        }
+
+        function updateComparison() {
+            if (state.companies.length < 2) {
+                els.comparison.classList.remove("active");
+                els.comparisonInsights.innerHTML = "";
+                if (state.comparisonChart) {
+                    state.comparisonChart.destroy();
+                    state.comparisonChart = null;
+                }
+                return;
+            }
+
+            els.comparison.classList.add("active");
+            const labels = state.companies.map(company => shortName(company.name));
+
+            const datasets = state.comparisonMode === "totals"
+                ? [
+                    { label: "Ativo total", data: state.companies.map(c => selectedView(c).ativo.total), backgroundColor: colors.blue },
+                    { label: "Passivo exigível", data: state.companies.map(c => selectedView(c).passivo.exigivel), backgroundColor: colors.coral },
+                    { label: "Patrimônio líquido", data: state.companies.map(c => selectedView(c).patrimonioLiquido), backgroundColor: colors.green }
+                ]
+                : [
+                    { label: "Liquidez corrente", data: state.companies.map(c => selectedView(c).indicadores.liquidezCorrente), backgroundColor: colors.teal },
+                    { label: "Endividamento", data: state.companies.map(c => selectedView(c).indicadores.endividamentoGeral * 100), backgroundColor: colors.gold },
+                    { label: "Curto prazo", data: state.companies.map(c => selectedView(c).indicadores.composicaoEndividamento * 100), backgroundColor: colors.coral }
+                ];
+
+            if (state.comparisonChart) state.comparisonChart.destroy();
+            state.comparisonChart = new Chart(document.getElementById("comparisonChart"), {
+                type: "bar",
+                data: { labels, datasets: datasets.map(item => ({ ...item, borderRadius: 6 })) },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        tooltip: {
+                            callbacks: {
+                                label: context => state.comparisonMode === "totals"
+                                    ? `${context.dataset.label}: ${formatCurrency(context.raw)}`
+                                    : `${context.dataset.label}: ${context.dataset.label === "Liquidez corrente" ? formatRatio(context.raw) : `${formatNumber(context.raw)}%`}`
+                            }
+                        }
+                    },
+                    scales: {
+                        y: {
+                            ticks: {
+                                callback: value => state.comparisonMode === "totals" ? formatCompact(value) : value
+                            }
+                        },
+                        x: { grid: { display: false } }
+                    }
+                }
+            });
+
+            renderComparisonInsights();
+            renderComparisonTable();
+        }
+
+        function renderComparisonInsights() {
+            const leaders = [
+                ["Maior ativo", company => selectedView(company).ativo.total, formatCurrency],
+                ["Melhor liquidez", company => selectedView(company).indicadores.liquidezCorrente, formatRatio],
+                ["Menor endividamento", company => -selectedView(company).indicadores.endividamentoGeral, value => formatPercent(Math.abs(value))],
+                ["Maior capital próprio", company => selectedView(company).indicadores.capitalProprio, formatPercent]
+            ].map(([label, getter, formatter]) => {
+                const ranked = [...state.companies].sort((a, b) => getter(b) - getter(a));
+                const winner = ranked[0];
+                const rawValue = getter(winner);
+                return { label, winner, value: formatter(rawValue) };
+            });
+
+            els.comparisonInsights.innerHTML = leaders.map(item => `
+                <div class="rank-card">
+                    <span>${item.label}</span>
+                    <strong>${escapeHtml(shortName(item.winner.name))}</strong>
+                    <em>${item.value}</em>
+                </div>
+            `).join("");
+        }
+
+        function renderComparisonTable() {
+            const rows = [
+                ["Visão", c => viewLabel(c.selectedView)],
+                ["Ativo total", c => formatCurrency(selectedView(c).ativo.total)],
+                ["Passivo circulante", c => formatCurrency(selectedView(c).passivo.circulante)],
+                ["Passivo não circulante", c => formatCurrency(selectedView(c).passivo.naoCirculante)],
+                ["Patrimônio líquido", c => formatCurrency(selectedView(c).patrimonioLiquido)],
+                ["Capital de giro líquido", c => formatCurrency(selectedView(c).indicadores.capitalGiroLiquido)],
+                ["Capital próprio / Ativo", c => formatPercent(selectedView(c).indicadores.capitalProprio)],
+                ["Liquidez corrente", c => formatRatio(selectedView(c).indicadores.liquidezCorrente)],
+                ["Endividamento", c => formatPercent(selectedView(c).indicadores.endividamentoGeral)],
+                ["Composição curto prazo", c => formatPercent(selectedView(c).indicadores.composicaoEndividamento)],
+                ["Dívida / PL", c => formatRatio(selectedView(c).indicadores.participacaoCapitalTerceiros)],
+                ["Score patrimonial", c => selectedView(c).score]
+            ];
+
+            els.comparisonTable.innerHTML = `
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Indicador</th>
+                            ${state.companies.map(company => `<th class="value-cell">${escapeHtml(shortName(company.name))}</th>`).join("")}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${rows.map(([label, getter]) => `
+                            <tr>
+                                <td>${label}</td>
+                                ${state.companies.map(company => `<td class="value-cell">${getter(company)}</td>`).join("")}
+                            </tr>
+                        `).join("")}
+                    </tbody>
+                </table>`;
+        }
+
+        function selectedView(company) {
+            return company.views[company.selectedView] || Object.values(company.views)[0];
+        }
+
+        function activateTab(id) {
+            state.activeId = id;
+            document.querySelectorAll(".tab").forEach(tab => tab.classList.toggle("active", Number(tab.dataset.id) === id));
+            document.querySelectorAll(".panel").forEach(panel => panel.classList.toggle("active", panel.id === `panel-${id}`));
+            renderShellState();
+        }
+
+        function removeCompany(id) {
+            state.companies = state.companies.filter(company => company.id !== id);
+            [...state.charts.keys()].filter(key => key.endsWith(`-${id}`)).forEach(destroyChart);
+
+            if (state.activeId === id) {
+                state.activeId = state.companies[0]?.id || null;
+            }
+
+            renderTabs();
+            renderPanels();
+            if (state.activeId) activateTab(state.activeId);
+            renderShellState();
+            updateComparison();
+        }
+
+        function clearAll() {
+            state.charts.forEach(chart => chart.destroy());
+            state.charts.clear();
+            if (state.comparisonChart) state.comparisonChart.destroy();
+            state.comparisonChart = null;
+            state.companies = [];
+            state.activeId = null;
+            els.tabs.innerHTML = "";
+            els.panels.innerHTML = "";
+            els.comparisonTable.innerHTML = "";
+            els.comparisonInsights.innerHTML = "";
+            updateComparison();
+            renderShellState();
+        }
+
+        function renderShellState() {
+            const hasCompanies = state.companies.length > 0;
+            els.tabsShell.classList.toggle("active", hasCompanies);
+            els.emptyState.style.display = hasCompanies ? "none" : "grid";
+        }
+
+        function showLoading(show, text = "Processando...") {
+            els.loading.classList.toggle("active", show);
+            els.loadingText.textContent = text;
+        }
+
+        function showMessage(text) {
+            els.message.textContent = text;
+            els.message.classList.toggle("active", Boolean(text));
+        }
+
+        function formatCurrency(value) {
+            return new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 }).format(value || 0);
+        }
+
+        function formatCompact(value) {
+            return new Intl.NumberFormat("pt-BR", { notation: "compact", maximumFractionDigits: 1 }).format(value || 0);
+        }
+
+        function formatPercent(value) {
+            return new Intl.NumberFormat("pt-BR", { style: "percent", maximumFractionDigits: 1 }).format(value || 0);
+        }
+
+        function formatRatio(value) {
+            return new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value || 0);
+        }
+
+        function formatNumber(value) {
+            return new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 }).format(value || 0);
+        }
+
+        function normalize(text) {
+            return removeAccents(text).toUpperCase().replace(/\s+/g, " ").trim();
+        }
+
+        function removeAccents(text) {
+            return String(text || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+        }
+
+        function titleCase(text) {
+            const keepUpper = /\b(SA|S\/A|LTDA|SPE|AXS)\b/i;
+            return text.toLowerCase().replace(/\b[\wÀ-ÿ/]+\b/g, word => keepUpper.test(word) ? word.toUpperCase() : word.charAt(0).toUpperCase() + word.slice(1));
+        }
+
+        function shortName(name) {
+            return name.length > 24 ? `${name.slice(0, 23)}...` : name;
+        }
+
+        function viewLabel(key) {
+            return {
+                controladora: "Controladora",
+                consolidado: "Consolidado",
+                demonstrativo: "Demonstrativo"
+            }[key] || titleCase(key);
+        }
+
+        function escapeHtml(value) {
+            return String(value).replace(/[&<>"']/g, char => ({
+                "&": "&amp;",
+                "<": "&lt;",
+                ">": "&gt;",
+                "\"": "&quot;",
+                "'": "&#039;"
+            }[char]));
+        }
+    </script>
+</body>
+</html>
